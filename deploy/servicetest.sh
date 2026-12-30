@@ -14,8 +14,8 @@ sudo install -m 0644 "$dir/99-scpt-link-relay.conf" /etc/sysctl.d/
 sudo modprobe nf_conntrack && sudo sysctl -q -p /etc/sysctl.d/99-scpt-link-relay.conf
 sudo systemctl daemon-reload
 sudo systemctl start scpt-link-relay || { sudo journalctl -u scpt-link-relay --no-pager; exit 1; }
-sleep 2
-curl -fsS --cacert cert.tmp https://localhost/v1/info; echo
+for i in $(seq 40); do curl -fsS --cacert cert.tmp https://localhost/v1/info 2>/dev/null && break; sleep 0.5; done; echo
+[ "$i" -lt 40 ] || { sudo journalctl -u scpt-link-relay --no-pager; exit 1; }
 "$dir/loadtest" --to 127.0.0.1:443 --ca cert.tmp --name localhost --clients 10 --chats 2 --letters 50 --seconds 5
 token=$(sudo cat /var/lib/scpt-link-relay/dashboard.token)
 curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:8787/api/stats; echo
