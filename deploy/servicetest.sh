@@ -25,7 +25,7 @@ sudo systemctl stop scpt-link-relay
 sudo journalctl -u scpt-link-relay --no-pager | tail -8
 # the first start of a new server, many times: it answers soon and never falls
 for n in $(seq 15); do
-  sudo rm -rf /var/lib/scpt-link-relay/*; sudo systemctl reset-failed scpt-link-relay; began=$(date +%s%N)
+  sudo rm -rf /var/lib/scpt-link-relay/*; sudo systemctl reset-failed scpt-link-relay 2>/dev/null || true; began=$(date +%s%N)
   sudo systemctl start scpt-link-relay
   for i in $(seq 100); do curl -fsS --cacert cert.tmp https://localhost/v1/info >/dev/null 2>&1 && break; sleep 0.1; done
   falls=$(systemctl show -p NRestarts --value scpt-link-relay)
