@@ -23,5 +23,15 @@ sudo systemctl restart scpt-link-relay; sleep 1
 curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:8787/api/stats | grep -q '"users":[1-9]' && echo "people are still there after a restart"
 sudo systemctl stop scpt-link-relay
 sudo journalctl -u scpt-link-relay --no-pager | tail -8
+# the first start of a new server, many times: it answers soon and never falls
+for n in $(seq 15); do
+  sudo rm -rf /var/lib/scpt-link-relay/*; sudo systemctl reset-failed scpt-link-relay; began=$(date +%s%N)
+  sudo systemctl start scpt-link-relay
+  for i in $(seq 100); do curl -fsS --cacert cert.tmp https://localhost/v1/info >/dev/null 2>&1 && break; sleep 0.1; done
+  falls=$(systemctl show -p NRestarts --value scpt-link-relay)
+  echo "start $n: $(( ($(date +%s%N) - began) / 1000000 )) ms, falls $falls"
+  [ "$i" -lt 100 ] && [ "$falls" = 0 ] || { sudo journalctl -u scpt-link-relay --no-pager | tail -30; exit 1; }
+  sudo systemctl stop scpt-link-relay
+done
 systemd-analyze security --no-pager scpt-link-relay 2>/dev/null | tail -1
 rm -f key.tmp cert.tmp

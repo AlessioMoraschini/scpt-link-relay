@@ -1,6 +1,7 @@
 # Changelog
 
-## 0.1.2
+## 0.1.3
+(0.1.2 was never published)
 - Files to somebody who receives slower than the other sends (a phone): the sender waits for room instead of being told "busy" and staying away for seconds. Measured with the Android app: 20 MB in 4 seconds instead of 12-16. Works with the apps already installed.
 - On a small machine the connections accepted are as many as its memory can hold, whatever the settings say.
 
