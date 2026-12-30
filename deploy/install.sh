@@ -56,4 +56,5 @@ systemctl enable -q scpt-link-relay
 systemctl restart scpt-link-relay
 sleep 2
 systemctl --no-pager --lines=5 status scpt-link-relay
-curl -fsS --max-time 10 "https://$domain/v1/info" && echo && echo "It works: https://$domain/v1"
+curl -fsS --max-time 10 --resolve "$domain:443:127.0.0.1" "https://$domain/v1/info"
+echo; echo "It works on this machine. Now open https://$domain/v1/info from another one."
