@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SCPT Link relay</title>
+<style>
+:root{color-scheme:light dark;--page:#f9f9f9;--card:#fff;--ink:#191919;--soft:#666;--line:#e7e7e7;--base:#c2c2c2;--mark:#257de0;--bad:#c02525;--ring:rgba(11,11,11,.1)}
+@media(prefers-color-scheme:dark){:root{--page:#0b0b0b;--card:#191919;--ink:#efefef;--soft:#9c9c9c;--line:#303030;--base:#474747;--mark:#338ced;--bad:#ff7b72;--ring:rgba(255,255,255,.1)}}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:14px/1.5 system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:20px}header{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:16px}
+h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 4px}p{margin:0 0 10px;color:var(--soft)}nav{margin-left:auto;display:flex;gap:4px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));margin-bottom:12px}.two{grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))}
+.card{background:var(--card);border-radius:10px;box-shadow:0 0 0 1px var(--ring);padding:14px 16px;min-width:0}
+.card small{color:var(--soft);display:block}.card b{font-size:24px;font-weight:600;display:block}
+button,input,select{font:inherit;color:inherit;background:transparent;border:1px solid var(--base);border-radius:7px;padding:5px 10px}button{cursor:pointer}button:hover{background:var(--line)}
+button[aria-selected=true],button.main{background:var(--mark);border-color:var(--mark);color:#fff}button.danger{color:var(--bad);border-color:var(--bad)}
+:focus-visible{outline:2px solid var(--mark);outline-offset:2px}select option{background:var(--card)}
+label{display:grid;grid-template-columns:1fr 130px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}label small{color:var(--soft);display:block}label input{width:100%}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}th{color:var(--soft);font-weight:500}.scroll{max-height:360px;overflow:auto}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}#said{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--page);padding:8px 14px;border-radius:8px}#said:empty{display:none}
+svg{display:block;width:100%;height:150px}svg text{fill:var(--soft);font-size:11px}#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--page);padding:4px 8px;border-radius:6px;font-size:12px;display:none}
+details{margin-top:6px}summary{cursor:pointer;color:var(--soft)}code{word-break:break-all}[hidden]{display:none!important}
+</style></head><body><main>
+<header><h1>SCPT Link relay</h1><span id="about" style="color:var(--soft)"></span><nav role="tablist" id="tabs"></nav></header>
+<section id="login" class="card" hidden><h2>Token</h2><p>It is in the file <code>dashboard.token</code> on the server.</p><form class="row"><input type="password" id="token" size="50" autocomplete="off"><button class="main">Enter</button></form></section>
+<section id="t-now" hidden><div class="grid" id="tiles"></div>
+<div class="row"><select id="days" aria-label="Period"><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="120">Last 120 days</option></select></div>
+<div class="grid two" id="charts"></div></section>
+<section id="t-settings" hidden><div class="grid two"><div class="card"><h2>Limits</h2><p>They count at once, without a restart.</p><form id="limits"></form></div>
+<div><div class="card" style="margin-bottom:12px"><h2>Who may come in</h2><p id="door"></p><div class="row"><button id="doorb"></button></div>
+<form id="add" class="row"><input id="pname" placeholder="Name or note" maxlength="60"><input id="pdays" type="number" min="0" placeholder="Days (empty = always)" style="width:170px"><button>New code</button></form><p id="code"></p><div class="scroll"><table id="people"></table></div></div>
+<div class="card"><h2>Remove a person</h2><p>Deletes key, name, invites and letters of one person (right to erasure). Write the user name or the handle.</p><form id="forget" class="row"><input id="who" size="30"><button class="danger">Delete</button></form></div></div></div></section>
+<section id="t-addresses" hidden><div class="card"><h2>Addresses and times</h2><p>Off unless you turn it on. The server closes each entry with a key that only your password opens: it cannot read them again, and the password stays in this page. They live in memory only: a restart forgets them.</p>
+<div class="row"><select id="keep" aria-label="Kept for"></select><input id="keepn" type="number" min="1" placeholder="minutes" style="width:110px" hidden><button id="keepb">Apply</button><button class="danger" id="purge">Purge now</button><span id="count"></span></div>
+<form id="pass" class="row"><input id="pw" type="password" size="28" placeholder="Password, 16 characters or more" autocomplete="new-password"><input id="pw2" type="password" size="28" placeholder="Again" autocomplete="new-password"><button id="passb"></button></form>
+<form id="open" class="row"><input id="opw" type="password" size="28" placeholder="Password" autocomplete="current-password"><button class="main">Show them</button></form>
+<div class="scroll"><table id="list"></table></div></div></section>
+</main><div id="tip"></div><div id="said" role="status"></div>
+<script>
+'use strict';
+const $=i=>document.getElementById(i),base=location.protocol==='file:'?'http://127.0.0.1:8787':'';
+let token=location.hash.startsWith('#token=')?location.hash.slice(7):sessionStorage.getItem('token')||'',S={},timer;
+history.replaceState(null,'',location.pathname);
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+let quiet;const say=t=>{$('said').textContent=t;clearTimeout(quiet);quiet=setTimeout(()=>$('said').textContent='',4000)};
+async function api(path,body){const r=await fetch(base+'/api/'+path,{method:body?'POST':'GET',headers:{authorization:'Bearer '+token,...(body&&{'content-type':'application/json'})},body:body&&JSON.stringify(body)});
+ const v=await r.json();if(r.status===401){login();throw Error('The token is not right')}if(!r.ok)throw Error(v.error);return v}
+const run=f=>async e=>{e?.preventDefault?.();try{await f(e)}catch(x){say(x.message)}};
+const n=v=>Math.round(v).toLocaleString(),size=b=>{let u=0;while(b>=1000&&u<4){b/=1000;u++}return(u&&b<100?b.toFixed(1):Math.round(b))+' '+['B','KB','MB','GB','TB'][u]};
+const TABS={now:'Now',settings:'Settings',addresses:'Addresses'};
+function login(){clearInterval(timer);for(const t in TABS)$('t-'+t).hidden=true;$('tabs').replaceChildren();$('login').hidden=false;$('token').focus()}
+function show(t){for(const k in TABS)$('t-'+k).hidden=k!==t;for(const b of $('tabs').children)b.setAttribute('aria-selected',b.dataset.t===t);if(t!=='now')run(load)()}
+async function start(){await tick();sessionStorage.setItem('token',token);$('login').hidden=true;$('tabs').replaceChildren(...Object.entries(TABS).map(([k,v])=>{const b=el('button',{textContent:v,onclick:()=>show(k)});b.role='tab';b.dataset.t=k;return b}));show('now');charts().catch(x=>say(x.message));clearInterval(timer);timer=setInterval(()=>document.hidden||tick().catch(()=>{}),3000)}
+async function tick(){const s=await api('stats'),m=s.machine,up=s.now-s.started;$('about').textContent=`version ${s.version}, up ${up<7200?n(up/60)+' min':up<172800?n(up/3600)+' h':n(up/86400)+' days'}`;
+ const tiles=[['People online',n(s.online),n(s.users)+' registered'],['Open connections',n(s.open),n(s.requests_s)+' calls a second'],['Live chats',n(s.chats),s.messages_s.toFixed(1)+' pieces a second'],['Letters waiting',n(s.letters),size(s.letter_bytes)],
+ ['Sent in 30 days',size(s.month_out),`${(100*s.month_out/s.month_limit).toFixed(1)}% of ${size(s.month_limit)}`],['Memory',m.rss?size(m.rss):'-',m.ram?`${size(m.ram_free)} free of ${size(m.ram)}`:'only on Linux'],['Processor load',m.rss?m.load.toFixed(2):'-',m.cpus+' cores'],['Free disk',m.disk?size(m.disk_free):'-',m.disk?'of '+size(m.disk):'only on Linux'],
+ ['Refused',n(s.totals.denied+s.totals.limited),`${n(s.totals.busy)} busy, ${n(s.totals.slowed)} slowed`],['Errors',n(s.totals.errors),'since the start']];
+ $('tiles').replaceChildren(...tiles.map(t=>el('div',{className:'card'},el('small',{textContent:t[0]}),el('b',{textContent:t[1]}),el('small',{textContent:t[2]}))));$('count').textContent=n(s.addresses)+' entries kept'}
+const CHARTS=[['online_max','People online','highest in the period',n,1],['messages','Pieces of chat carried','texts and parts of files',n],['bytes_out','Traffic sent','what the provider counts',size],['letters_in','Letters left','for who was away',n]];
+async function charts(){const days=+$('days').value,step=days>7?86400:3600,rows=(await api('history?days='+days)).rows,end=Math.floor(Date.now()/1000/step)*step,from=end-(days>7?days-1:days*24-1)*step,k=(end-from)/step+1;
+ $('charts').replaceChildren(...CHARTS.map(([id,title,sub,fmt,peak])=>{const v=Array(k).fill(0);for(const[h,m,x]of rows)if(m===id){const i=Math.floor((h-from)/step);if(i>=0&&i<k)v[i]=peak?Math.max(v[i],x):v[i]+x}
+ const when=i=>new Date((from+i*step)*1000).toLocaleString([],step>3600?{day:'numeric',month:'short'}:{weekday:'short',hour:'2-digit',minute:'2-digit'});
+ return el('div',{className:'card'},el('h2',{textContent:title}),el('p',{textContent:sub}),draw(v,fmt,when,title),el('details',{},el('summary',{textContent:'Table'}),el('div',{className:'scroll'},el('table',{},...v.map((x,i)=>x?el('tr',{},el('td',{textContent:when(i)}),el('td',{textContent:fmt(x)})):'').filter(Boolean)))))}))}
+function draw(v,fmt,when,title){const W=520,H=150,L=52,B=20,T=8,max=Math.max(...v,1),pow=10**Math.floor(Math.log10(max)),top=[1,2,5,10].map(x=>x*pow).find(x=>x>=max),w=(W-L)/v.length,y=x=>T+(H-B-T)*(1-x/top),ns='http://www.w3.org/2000/svg';
+ const s=document.createElementNS(ns,'svg');s.setAttribute('viewBox',`0 0 ${W} ${H}`);s.setAttribute('role','img');s.setAttribute('aria-label',title);
+ const add=(t,a,x)=>{const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);if(x!=null)e.textContent=x;s.append(e);return e};
+ for(const g of top>1?[top/2,top]:[top]){add('line',{x1:L,x2:W,y1:y(g),y2:y(g),stroke:'var(--line)'});add('text',{x:L-6,y:y(g)+4,'text-anchor':'end'},fmt(g))}
+ add('line',{x1:L,x2:W,y1:H-B,y2:H-B,stroke:'var(--base)'});add('text',{x:L-6,y:H-B+4,'text-anchor':'end'},'0');
+ const bw=Math.max(1,Math.min(24,w-2));v.forEach((x,i)=>{const cx=L+w*i+w/2,h=H-B-y(x),r=Math.min(4,bw/2,h);if(x)add('path',{d:`M${cx-bw/2},${H-B}v${-(h-r)}q0,${-r} ${r},${-r}h${bw-2*r}q${r},0 ${r},${r}v${h-r}z`,fill:'var(--mark)'});
+  const hit=add('rect',{x:L+w*i,y:T,width:w,height:H-B-T,fill:'transparent'});hit.onpointermove=e=>{const t=$('tip');t.textContent=when(i)+': '+fmt(x);t.style.display='block';t.style.left=Math.min(e.clientX+12,innerWidth-t.offsetWidth-8)+'px';t.style.top=e.clientY-32+'px'};hit.onpointerleave=()=>$('tip').style.display='none'});
+ for(const i of[0,Math.floor(v.length/2),v.length-1])add('text',{x:L+w*i+w/2,y:H-5,'text-anchor':i?i===v.length-1?'end':'middle':'start'},when(i));return s}
+const LIMITS=[['server_name','Name','shown to the apps'],['max_users','Registered people',''],['new_users_ip_day','New people a day','from one address'],['max_connections','Open connections',''],['max_connections_ip','... from one address','a network behind one address counts as one'],['pipes_max','Live chats','at the same time'],['rate_ip','Calls a minute','from one address'],['rate_ip_polls','Polls a minute','from one address'],['chat_mb_day','MB a day for a chat','above, files go slowly; texts never'],['ip_mb_day','MB a day for an address','above, files go slowly'],['month_gb','GB a month, all together','above, files go slowly for everybody'],['mailbox_total_mb','MB of letters','waiting on the disk'],['mailbox_days','Days a letter waits','1 to 30'],['pipes_ram_mb','MB of memory for chats','pieces on their way'],['pipe_wait_max','Seconds a poll waits','0 = the apps ask again after a pause; up to 8 is faster, but phones rest less']];
+const KEEP=[[0,'Off'],[900,'15 minutes'],[3600,'1 hour'],[21600,'6 hours'],[86400,'24 hours'],[604800,'7 days'],[-1,'Other...']];
+async function load(s){S=s&&s.max_users?s:await api('settings');
+ $('limits').replaceChildren(...LIMITS.map(([k,t,h])=>el('label',{},el('span',{},t,el('small',{textContent:h})),el('input',{name:k,value:S[k],type:k==='server_name'?'text':'number',min:0}))),el('div',{className:'row'},el('button',{className:'main',textContent:'Save'})));
+ $('door').textContent=S.code_required?'Only who has a code.':'Everybody. Codes are not asked.';$('doorb').textContent=S.code_required?'Open to everybody':'Ask for a code';
+ $('people').replaceChildren(...S.people.map(p=>{const act=w=>run(async()=>{if(w==='remove'&&!sure('p'+p.code_hash))return;await load(await api('people/'+w,{id:p.code_hash}))});return el('tr',{},el('td',{textContent:p.name}),el('td',{textContent:p.off?'off':p.expires?(p.expires*1000<Date.now()?'ended ':'until ')+new Date(p.expires*1000).toLocaleDateString():'always'}),el('td',{},el('button',{textContent:p.off?'Turn on':'Turn off',onclick:act(p.off?'on':'off')}),' ',el('button',{textContent:'Remove',className:'danger',onclick:act('remove')})))}));
+ const known=KEEP.some(k=>k[0]===S.retention);$('keep').replaceChildren(...KEEP.map(([v,t])=>el('option',{value:v,textContent:t})));$('keep').value=known?S.retention:-1;$('keepn').hidden=known;$('keepn').value=S.retention/60;
+ $('passb').textContent=S.has_password?'Change the password (deletes the list)':'Set the password';$('open').hidden=!S.has_password;$('keepb').disabled=!S.has_password}
+let asked='';const sure=k=>{if(asked===k){asked='';return true}asked=k;say('Press again to confirm');setTimeout(()=>asked='',5000);return false};
+$('login').querySelector('form').onsubmit=run(async()=>{token=$('token').value.trim();$('token').value='';await start()});
+$('days').onchange=run(charts);
+$('limits').onsubmit=run(async()=>{const o={};for(const i of $('limits').elements)if(i.name)o[i.name]=i.type==='number'?+i.value:i.value;await load(await api('settings',o));say('Saved')});
+$('doorb').onclick=run(async()=>{if(!S.code_required&&!S.people.length)throw Error('Make a code first, or nobody could come in');await load(await api('settings',{code_required:!S.code_required}))});
+$('add').onsubmit=run(async()=>{const r=await api('people/add',{name:$('pname').value,days:+$('pdays').value||0});$('pname').value=$('pdays').value='';await load();$('code').replaceChildren('Give this code, it is shown only now: ',el('code',{textContent:r.code}))});
+$('forget').onsubmit=run(async()=>{const w=$('who').value.trim();if(!w||!sure('f'+w))return;const r=await api('forget',{who:w});$('who').value='';say(r.deleted?'Deleted':'Nobody had this handle')});
+$('keep').onchange=()=>{$('keepn').hidden=$('keep').value!=='-1'};
+$('keepb').onclick=run(async()=>{const v=+$('keep').value;await load(await api('retention',{seconds:v<0?Math.max(1,Math.round(+$('keepn').value*60)):v}));$('list').replaceChildren();await tick();say('Done')});
+$('purge').onclick=run(async()=>{await api('purge',{});$('list').replaceChildren();await tick();say('Deleted')});
+const E=new TextEncoder,b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))),raw=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0)),EC={name:'ECDH',namedCurve:'P-256'};
+const fromPw=async(pw,salt,use)=>crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:1000000},await crypto.subtle.importKey('raw',E.encode(pw),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,[use]);
+$('pass').onsubmit=run(async()=>{const p=$('pw').value;if([...p].length<16)throw Error('At least 16 characters');if(p!==$('pw2').value)throw Error('The two are not the same');if(S.has_password&&!sure('pass'))return;
+ const k=await crypto.subtle.generateKey(EC,true,['deriveBits']),salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+ const box=await crypto.subtle.encrypt({name:'AES-GCM',iv},await fromPw(p,salt,'encrypt'),await crypto.subtle.exportKey('pkcs8',k.privateKey));
+ await load(await api('audit-key',{key:b64(await crypto.subtle.exportKey('raw',k.publicKey)),wrapped:[salt,iv,box].map(b64).join('.')}));$('pw').value=$('pw2').value='';$('list').replaceChildren();say('Password set. Nobody can recover it.')});
+$('open').onsubmit=run(async()=>{const a=await api('addresses'),[salt,iv,box]=a.wrapped.split('.').map(raw);let mine;
+ try{mine=await crypto.subtle.importKey('pkcs8',await crypto.subtle.decrypt({name:'AES-GCM',iv},await fromPw($('opw').value,salt,'decrypt'),box),EC,false,['deriveBits'])}catch{throw Error('The password is not right')}
+ $('opw').value='';const out=[];
+ for(const m of a.minutes){const once=raw(m.once),bits=await crypto.subtle.deriveBits({name:'ECDH',public:await crypto.subtle.importKey('raw',once,EC,false,[])},mine,256);
+  const key=await crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:once,info:E.encode('scpt-relay-addresses-1')},await crypto.subtle.importKey('raw',bits,'HKDF',false,['deriveKey']),{name:'AES-GCM',length:256},false,['decrypt']),d=raw(m.data);
+  for(let i=0;i*36<d.length;i++){const nonce=new Uint8Array(12);new DataView(nonce.buffer).setUint32(8,i);const p=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:nonce},key,d.subarray(i*36,i*36+36)));out.push([new DataView(p.buffer).getUint32(16),ip(p.subarray(0,16))])}}
+ out.reverse();$('list').replaceChildren(el('tr',{},el('th',{textContent:'Time'}),el('th',{textContent:'Address'})),...out.slice(0,5000).map(([t,i])=>el('tr',{},el('td',{textContent:new Date(t*1000).toLocaleString()}),el('td',{textContent:i}))));say(n(out.length)+' entries')});
+const ip=b=>b.subarray(0,10).every(x=>!x)&&b[10]===255&&b[11]===255?b.subarray(12).join('.'):Array.from({length:8},(_,i)=>(b[i*2]<<8|b[i*2+1]).toString(16)).join(':').replace(/(^|:)0(:0)+(:|$)/,'::');
+token?run(start)():login();
+</script></body></html>

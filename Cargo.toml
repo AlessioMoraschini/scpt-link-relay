@@ -1,0 +1,47 @@
+[package]
+name = "scpt-link-relay"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Small and fast relay for SCPT Link, the end-to-end encrypted chat of ScreepT"
+repository = "https://github.com/AlessioMoraschini/scpt-link-relay"
+publish = false
+
+[lib]
+name = "scpt_link_relay"
+
+[[bin]]
+name = "scpt-link-relay"
+path = "src/main.rs"
+
+[[bin]]
+name = "loadtest"
+path = "src/bin/loadtest.rs"
+
+[dependencies]
+base64 = "0.22"
+bytes = "1.9"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+ring = "0.17"
+rusqlite = { version = "0.32", features = ["bundled"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+zeroize = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

@@ -1,0 +1,46 @@
+[Unit]
+Description=SCPT Link relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/scpt-link-relay --data /var/lib/scpt-link-relay --listen [::]:443 --cert /etc/scpt-link-relay/fullchain.pem --key /etc/scpt-link-relay/privkey.pem
+User=scpt-relay
+Group=scpt-relay
+StateDirectory=scpt-link-relay
+StateDirectoryMode=0700
+UMask=0077
+Restart=always
+RestartSec=2
+
+# 100,000 connections are 100,000 open files
+LimitNOFILE=1048576
+# what is in memory never goes to the disk
+LimitCORE=0
+MemorySwapMax=0
+
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,63 @@
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal -c clippy,rustfmt && rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: bash -n deploy/install.sh && sh -n deploy/certificate-hook.sh && systemd-analyze verify deploy/scpt-link-relay.service || true
+  load:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo build --locked --release
+      - name: 10,000 devices with TLS on one machine
+        run: deploy/loadtest.sh 10000
+  build:
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, arch: x86_64 }
+          - { os: ubuntu-24.04-arm, arch: aarch64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq musl-tools
+      - run: rustup toolchain install stable --profile minimal -t ${{ matrix.arch }}-unknown-linux-musl && rustup default stable
+      - run: cargo build --locked --release --bin scpt-link-relay --bin loadtest --target ${{ matrix.arch }}-unknown-linux-musl
+      - name: Package
+        run: |
+          d=scpt-link-relay-${{ matrix.arch }}; mkdir $d
+          cp target/${{ matrix.arch }}-unknown-linux-musl/release/{scpt-link-relay,loadtest} deploy/* LICENSE README.md $d/
+          file $d/scpt-link-relay
+          cargo vendor --locked vendor >/dev/null 2>&1
+          for c in vendor/*/; do echo "==== $(basename $c)"; cat $c/LICENSE* $c/LICENCE* $c/COPYING* 2>/dev/null || true; done > $d/THIRD-PARTY-LICENSES.txt
+          tar czf $d.tar.gz $d && sha256sum $d.tar.gz > $d.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scpt-link-relay-${{ matrix.arch }}
+          path: '*.tar.gz*'
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, load]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" *.tar.gz* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
