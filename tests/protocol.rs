@@ -403,12 +403,21 @@ async fn a_poll_that_waits_comes_back_with_the_news() {
     s.get(&format!("{path}0?after=0")).await;
     let v = waiting.await.unwrap();
     assert_eq!((&v["peer"], &v["chunks"]), (&json!(true), &json!([])));
-    let (s2, p2) = (s.clone(), path.clone());
-    let waiting = tokio::spawn(async move { s2.get(&format!("{p2}1?after=0&wait=8")).await.1 });
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    // the other side is there already: this is said at once, also to who asks to wait
+    let t = std::time::Instant::now();
+    let v = s.get(&format!("{path}0?after=0&wait=8")).await.1;
+    assert_eq!((&v["peer"], &v["next"]), (&json!(true), &json!(200)));
+    assert!(t.elapsed() < Duration::from_secs(1));
+    // later on it waits for the next piece
     s.post(&format!("{path}0"), json!({ "seq": 1, "data": "QUJD" }))
         .await;
-    assert_eq!(waiting.await.unwrap()["chunks"][0]["data"], "QUJD");
+    let (s2, p2) = (s.clone(), path.clone());
+    let waiting = tokio::spawn(async move { s2.get(&format!("{p2}1?after=1&wait=8")).await.1 });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!waiting.is_finished());
+    s.post(&format!("{path}0"), json!({ "seq": 2, "data": "QUJE" }))
+        .await;
+    assert_eq!(waiting.await.unwrap()["chunks"][0]["data"], "QUJE");
     assert!(started.elapsed() < Duration::from_secs(4));
 }
 

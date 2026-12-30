@@ -5,7 +5,7 @@ use crate::crypto::{sha256, sha256_hex, Handle, PublicKey};
 use crate::directory::{Contact, Here};
 use crate::limits::Limits;
 use crate::metrics::add;
-use crate::pipes::{Put, Token};
+use crate::pipes::{Poll, Put, Token};
 use crate::settings::Settings;
 use crate::store::{Fail, MailPut, Saved, UserRec};
 use crate::util::{hex, is_base64, now, unhex, Secret};
@@ -765,28 +765,23 @@ async fn pipe_poll(
     let Some((mut poll, news)) = ctx.pipes.poll(token, side, after, now, s.pipes_max) else {
         return Err(Reply::busy());
     };
-    if wait > 0 {
-        let end = tokio::time::Instant::now() + Duration::from_secs(wait);
-        let alone = !poll.peer;
-        // back as soon as there is something to say: a piece, the end, or the arrival of who was waited for
-        while poll.chunks.is_empty() && !poll.closed && !(alone && poll.peer) {
-            let rung = news.notified();
-            tokio::pin!(rung);
-            rung.as_mut().enable(); // from here on nothing is missed
-            poll = ctx
-                .pipes
-                .look(token, side, after, &poll, crate::util::now());
-            if !poll.chunks.is_empty()
-                || poll.closed
-                || (alone && poll.peer)
-                || tokio::time::timeout_at(end, rung).await.is_err()
-            {
-                break;
-            }
-            poll = ctx
-                .pipes
-                .look(token, side, after, &poll, crate::util::now());
+    // Back as soon as there is something to say: a piece, the end, or, for who has read nothing yet, that the other side is there.
+    // Holding this last answer would leave the two waiting for each other, long enough for the app to try a second time.
+    let say = |p: &Poll| !p.chunks.is_empty() || p.closed || (after == 0 && p.peer);
+    let end = tokio::time::Instant::now() + Duration::from_secs(wait);
+    while wait > 0 && !say(&poll) {
+        let rung = news.notified();
+        tokio::pin!(rung);
+        rung.as_mut().enable(); // from here on nothing is missed
+        poll = ctx
+            .pipes
+            .look(token, side, after, &poll, crate::util::now());
+        if say(&poll) || tokio::time::timeout_at(end, rung).await.is_err() {
+            break;
         }
+        poll = ctx
+            .pipes
+            .look(token, side, after, &poll, crate::util::now());
     }
     let size: usize = poll.chunks.iter().map(|c| c.1.bytes().len() + 40).sum();
     // written by hand in one buffer of the right size: no copies left behind
@@ -799,7 +794,11 @@ async fn pipe_poll(
         out.extend_from_slice(data.bytes());
         out.extend_from_slice(b"\"}");
     }
-    let next = if wait > 0 { 0 } else { 500 };
+    let next = match wait {
+        0 => 500,
+        _ if after == 0 && poll.chunks.is_empty() => 200, // this one did not wait
+        _ => 0,
+    };
     out.extend_from_slice(
         format!(
             "],\"peer\":{},\"closed\":{},\"next\":{next}}}",
