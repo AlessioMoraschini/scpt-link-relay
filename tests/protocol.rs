@@ -664,6 +664,50 @@ async fn a_big_file_is_not_stopped_by_the_limits_on_the_calls() {
     }
 }
 
+/// Who sends a file faster than the other side reads waits for room, and is not told to come back in seconds
+#[tokio::test]
+async fn a_quick_sender_goes_at_the_pace_of_who_reads() {
+    let s = Server::new();
+    let path = format!("/v1/pipe/{}/", "ad".repeat(32));
+    let data = "QUJD".repeat(131_072 / 4);
+    let mut sent = 0;
+    for n in 1..=32 {
+        assert_eq!(
+            s.post(&format!("{path}0"), json!({ "seq": n, "data": data }))
+                .await
+                .0,
+            200
+        );
+        sent = n;
+    }
+    let (next, to) = (json!({ "seq": sent + 1, "data": data }), format!("{path}0"));
+    let started = std::time::Instant::now();
+    let read = async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let other = s.post(&to, next.clone()).await; // the same piece twice: only one waits
+        assert_eq!(error(&other), (503, "busy"));
+        s.get(&format!("{path}1?after=5")).await
+    };
+    let (put, _) = tokio::join!(s.post(&to, next.clone()), read);
+    assert_eq!(put.0, 200);
+    let took = started.elapsed().as_millis();
+    assert!((300..2000).contains(&took), "{took} ms");
+    // nobody reads any more: it is told after a while, and may wait again at once
+    let mut seq = sent + 2;
+    let mut waited = Vec::new();
+    while waited.len() < 2 && seq < sent + 20 {
+        let started = std::time::Instant::now();
+        match s.post(&to, json!({ "seq": seq, "data": data })).await.0 {
+            200 => seq += 1,
+            _ => waited.push(started.elapsed().as_millis()),
+        }
+    }
+    assert!(
+        waited.len() == 2 && waited.iter().all(|t| *t > 4000),
+        "{waited:?}"
+    );
+}
+
 #[tokio::test]
 async fn big_pieces_pass_but_an_answer_stays_small_enough_for_the_apps() {
     let s = Server::new();

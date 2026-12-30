@@ -5,7 +5,7 @@ use crate::crypto::{sha256, sha256_hex, Handle, PublicKey};
 use crate::directory::{Contact, Here};
 use crate::limits::Limits;
 use crate::metrics::add;
-use crate::pipes::{Poll, Put, Token};
+use crate::pipes::{Poll, Put, Token, HELD};
 use crate::settings::Settings;
 use crate::store::{Fail, MailPut, Saved, UserRec};
 use crate::util::{hex, is_base64, now, unhex, Secret};
@@ -703,6 +703,26 @@ async fn pipe_put(
         add(&ctx.metrics.total.slowed, 1);
         tokio::time::sleep((SLOW * (size / 24_576 + 1) as u32).min(SLOW_MAX)).await;
         // the file goes on, slowly; the texts between its pieces too
+    }
+    let end = tokio::time::Instant::now() + Duration::from_secs(HELD);
+    let mut mine = false;
+    while let Some(news) = ctx
+        .pipes
+        .full(token, side, seq as u32, size, crate::util::now(), mine)
+    {
+        mine = true;
+        let rung = news.notified();
+        tokio::pin!(rung);
+        rung.as_mut().enable(); // from here on nothing is missed
+        let still = ctx
+            .pipes
+            .full(token, side, seq as u32, size, crate::util::now(), true);
+        if still.is_none() || tokio::time::timeout_at(end, rung).await.is_err() {
+            break;
+        }
+    }
+    if mine {
+        ctx.pipes.let_go(token, side);
     }
     let put = ctx.pipes.put(
         token,

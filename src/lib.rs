@@ -26,9 +26,18 @@ pub struct Ctx {
     pub limits: limits::Limits,
     pub audit: audit::Audit,
     pub metrics: metrics::Metrics,
+    memory_kb: Option<u64>,
 }
 
 impl Ctx {
+    /// Connections accepted at the same time: the setting, or less when the memory of the machine is little
+    pub fn connections_max(&self) -> u64 {
+        let s = self.settings.get();
+        self.memory_kb.map_or(s.max_connections, |kb| {
+            s.max_connections.min(util::fit(kb, s.pipes_ram_mb))
+        })
+    }
+
     /// Opens (or creates) the server that lives in this folder
     pub fn open(data: &std::path::Path) -> Result<Arc<Ctx>, String> {
         std::fs::create_dir_all(data)
@@ -47,6 +56,7 @@ impl Ctx {
             limits: limits::Limits::new(),
             audit,
             metrics,
+            memory_kb: util::machine_kb(),
         }))
     }
 }

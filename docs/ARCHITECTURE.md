@@ -41,6 +41,8 @@ password delete at once. A restart forgets them.
 - `GET /v1/usage[?chat=token]`: traffic of today for this address, and for a chat: `{"address":{"used","limit"},"chat":{...}}`, in bytes.
 - `limits.pipe_wait_talk` in `/v1/info`: seconds that a poll may wait while two people are writing. Apps that do not know it are not affected.
 - `409 pipe_gone`: a piece is missing before this one, the chat has to begin again.
+- A piece that finds no room (4 MB wait for each side) is held up to 5 seconds, one for each side: who sends goes at the pace of who reads.
+- Connections: `max_connections`, or what fits in the memory of the machine (about 13,000 with 1 GB).
 - Above the daily or monthly traffic big pieces (files) wait two seconds each. Texts are never slowed.
 
 Limits are for an address and for a chat, not for a person: to count a person's traffic the server would have to link identities to chats, and

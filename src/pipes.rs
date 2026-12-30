@@ -18,6 +18,8 @@ const CHUNKS_IN_AN_ANSWER: usize = 64;
 const ANSWER_BYTES: usize = 1_572_864;
 /// Bytes that may wait for one side: a sender faster than the receiver is told to wait
 const SIDE_MAX: usize = 4 * 1024 * 1024;
+/// Seconds that a piece may wait for room: less than what the apps wait for an answer (15)
+pub const HELD: u64 = 5;
 const SHARDS: usize = 64;
 
 #[derive(Default)]
@@ -31,6 +33,8 @@ struct Side {
     ever: u32,
     queue: VecDeque<(u32, Arc<Secret>)>,
     bytes: usize,
+    /// Until when a piece of this side is kept waiting for room
+    held: u64,
 }
 
 struct Pipe {
@@ -211,6 +215,40 @@ impl Pipes {
         Put::Ok
     }
 
+    /// Some when this piece has to wait for the other side to read: whoever sends then goes at the pace of who receives, instead of
+    /// being told "busy" and staying away for seconds. One piece at a time for each side (`mine`: it is the one already waiting).
+    pub fn full(
+        &self,
+        t: &Token,
+        side: usize,
+        seq: u32,
+        size: usize,
+        now: u64,
+        mine: bool,
+    ) -> Option<Arc<Notify>> {
+        let mut map = lock(self.shard(t));
+        let p = map.get_mut(t)?;
+        let gone = p.sides[1 - side].closed;
+        let s = &mut p.sides[side];
+        if s.closed || seq != s.last + 1 || (!mine && s.held > now) {
+            return None;
+        }
+        if s.bytes + size <= SIDE_MAX || gone {
+            s.held = 0;
+            return None;
+        }
+        s.held = now + HELD;
+        s.seen = now;
+        Some(p.news.clone())
+    }
+
+    /// The piece that waited goes away: the next try may wait again at once
+    pub fn let_go(&self, t: &Token, side: usize) {
+        if let Some(p) = lock(self.shard(t)).get_mut(t) {
+            p.sides[side].held = 0;
+        }
+    }
+
     /// What the other side left after `after`; what is up to `after` was read, and is destroyed. None = no room for another chat.
     pub fn poll(
         &self,
@@ -243,11 +281,15 @@ impl Pipes {
             p.news.notify_waiters(); // who waits for somebody to come is told
         }
         let o = &mut p.sides[1 - side];
+        let before = o.bytes;
         while o.queue.front().is_some_and(|(n, _)| *n <= after) {
             if let Some((_, d)) = o.queue.pop_front() {
                 o.bytes -= d.bytes().len();
                 self.bytes.fetch_sub(d.bytes().len() as u64, Relaxed);
             }
+        }
+        if o.bytes < before && o.held > 0 {
+            p.news.notify_waiters(); // there is room for the piece that waits
         }
         Some((p.view(side, after, now), p.news.clone()))
     }

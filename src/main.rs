@@ -80,10 +80,11 @@ async fn run(a: Args) -> Result<(), String> {
     let door = server::listen(a.listen).map_err(|e| format!("{}: {e}", a.listen))?;
     let side = server::listen(a.dash).map_err(|e| format!("{}: {e}", a.dash))?;
     eprintln!(
-        "scpt-link-relay {} on {} ({}), dashboard on {}",
+        "scpt-link-relay {} on {} ({}), at most {} connections, dashboard on {}",
         env!("CARGO_PKG_VERSION"),
         a.listen,
         if tls.is_some() { "TLS" } else { "plain HTTP" },
+        ctx.connections_max(),
         a.dash
     );
     tokio::spawn(server::housekeeping(ctx.clone(), tls.clone()));

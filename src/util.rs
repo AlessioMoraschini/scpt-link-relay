@@ -112,9 +112,34 @@ impl<'de> serde::Deserialize<'de> for Secret {
     }
 }
 
+/// Memory of this machine; None where the system does not tell (not Linux)
+pub fn machine_kb() -> Option<u64> {
+    memory_kb(&std::fs::read_to_string("/proc/meminfo").ok()?)
+}
+
+fn memory_kb(meminfo: &str) -> Option<u64> {
+    let line = meminfo.lines().find(|l| l.starts_with("MemTotal:"))?;
+    line.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// Connections that fit in this memory, whatever the settings say: a small server says "no" to the next one instead of running out
+/// of memory and dropping everybody. A connection with TLS takes about 24 KB, measured; the system keeps 300 MB, the chats what they are allowed
+pub fn fit(memory_kb: u64, waiting_mb: u64) -> u64 {
+    (memory_kb.saturating_sub((300 + waiting_mb) * 1024) / 32).max(1_000)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_small_machine_takes_fewer_connections() {
+        let kb = memory_kb("MemTotal:         979532 kB\nMemFree: 1 kB\n").unwrap();
+        assert!((12_000..14_000).contains(&fit(kb, 256)));
+        assert!(fit(12 << 20, 256) > 300_000);
+        assert_eq!(fit(1024, 256), 1_000);
+        assert_eq!(memory_kb("nothing"), None);
+    }
 
     #[test]
     fn hex_goes_and_comes_back() {

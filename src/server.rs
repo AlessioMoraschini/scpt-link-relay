@@ -94,7 +94,8 @@ impl Guest {
         let id = crate::limits::Limits::ip_id(ip);
         let mut map = lock(&guests.0);
         let n = map.entry(id).or_insert(0);
-        if u64::from(*n) >= s.max_connections_ip || get(&ctx.metrics.open) >= s.max_connections {
+        if u64::from(*n) >= s.max_connections_ip || get(&ctx.metrics.open) >= ctx.connections_max()
+        {
             if *n == 0 {
                 map.remove(&id);
             }
