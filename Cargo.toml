@@ -1,6 +1,6 @@
 [package]
 name = "scpt-link-relay"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "Apache-2.0"
 description = "Small and fast relay for SCPT Link, the end-to-end encrypted chat of ScreepT"

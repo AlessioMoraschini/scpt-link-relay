@@ -27,7 +27,7 @@ use tokio_rustls::rustls::{
 };
 use tokio_rustls::TlsAcceptor;
 
-const BODY_MAX: usize = 131_072;
+const BODY_MAX: usize = 163_840;
 const BODY_TIME: Duration = Duration::from_secs(20);
 const TLS_TIME: Duration = Duration::from_secs(15);
 /// The apps are told a little less, so that they never write on a connection that is being closed

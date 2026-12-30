@@ -47,6 +47,8 @@ pub struct Settings {
 
     /// Seconds a poll may wait for news; 0 = the apps ask again and rest between one question and the other (better for phones)
     pub pipe_wait_max: u64,
+    /// The same, only for apps that ask for it while two people are writing
+    pub pipe_wait_talk: u64,
 
     /// Seconds that addresses and times are kept, 0 = never written
     pub retention: u64,
@@ -75,6 +77,7 @@ impl Default for Settings {
             mailbox_days: 30,
             pipes_ram_mb: 256,
             pipe_wait_max: 0,
+            pipe_wait_talk: 8,
             retention: 0,
             audit_key: String::new(),
             audit_key_wrapped: String::new(),
@@ -88,7 +91,7 @@ impl Settings {
         if self.server_name.chars().count() > 60 || self.server_name.chars().any(char::is_control) {
             return Some("the name is too long");
         }
-        if self.pipe_wait_max > 25 {
+        if self.pipe_wait_max > 25 || self.pipe_wait_talk > 25 {
             return Some("a poll waits at most 25 seconds");
         }
         if !(1..=30).contains(&self.mailbox_days) {

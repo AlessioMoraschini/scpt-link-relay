@@ -14,6 +14,8 @@ const PEER_GONE: u64 = 40;
 /// Pipes are forgotten this long after their last use
 pub const TTL: u64 = 900;
 const CHUNKS_IN_AN_ANSWER: usize = 64;
+/// The apps refuse answers above 4 MB
+const ANSWER_BYTES: usize = 1_572_864;
 /// Bytes that may wait for one side: a sender faster than the receiver is told to wait
 const SIDE_MAX: usize = 4 * 1024 * 1024;
 const SHARDS: usize = 64;
@@ -45,10 +47,16 @@ impl Pipe {
         let chunks: Vec<_> = if gone {
             Vec::new()
         } else {
+            let mut size = 0;
             o.queue
                 .iter()
                 .filter(|(n, _)| *n > after)
                 .take(CHUNKS_IN_AN_ANSWER)
+                .take_while(|(_, d)| {
+                    let first = size == 0;
+                    size += d.bytes().len();
+                    first || size <= ANSWER_BYTES
+                })
                 .cloned()
                 .collect()
         };

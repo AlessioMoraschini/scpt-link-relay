@@ -19,11 +19,13 @@ use std::time::Duration;
 const PROTOCOL: u32 = 1;
 /// Signed calls older or newer than this (milliseconds) are refused
 const CLOCK_SKEW: i64 = 300_000;
-const CHUNK_MAX: usize = 24_576;
+/// Apps before this server send 22 KB at most; bigger pieces make files faster when the server is far
+const CHUNK_MAX: usize = 131_072;
 const LETTER_MAX: usize = 49_152;
 /// Texts are smaller than this: they are never slowed
 const SMALL: usize = 6_000;
 const SLOW: Duration = Duration::from_secs(2);
+const SLOW_MAX: Duration = Duration::from_secs(8);
 const MB: u64 = 1_048_576;
 
 const RATE_PRESENCE: u64 = 30;
@@ -114,8 +116,11 @@ async fn answer(ctx: &Arc<Ctx>, call: &Call<'_>) -> Answer {
     }
     let ip = Limits::ip_id(call.ip);
     let poll = call.route == "/v1/news" || (!call.post && call.route.starts_with("/v1/pipe/"));
+    let piece = call.post && call.route.starts_with("/v1/pipe/");
     let (kind, most) = if poll {
         ("poll", s.rate_ip_polls)
+    } else if piece {
+        ("piece", s.rate_ip_polls * 2) // a file is thousands of them: what counts is the traffic of the day
     } else {
         ("ip", s.rate_ip)
     };
@@ -165,6 +170,7 @@ fn info(s: &Settings, ip: IpAddr, now: u64) -> Reply {
         "limits": {
             "pipe_chunk_max": CHUNK_MAX,
             "pipe_wait_max": s.pipe_wait_max,
+            "pipe_wait_talk": s.pipe_wait_talk,
             "mailbox_blob_max": LETTER_MAX,
             "mailbox_ttl_days_max": s.mailbox_days,
             "online_window": crate::directory::ONLINE,
@@ -695,7 +701,8 @@ async fn pipe_put(
     }
     if size > SMALL && over(ctx, s, token, ip, now) {
         add(&ctx.metrics.total.slowed, 1);
-        tokio::time::sleep(SLOW).await; // the file goes on, slowly; the texts between its pieces too
+        tokio::time::sleep((SLOW * (size / 24_576 + 1) as u32).min(SLOW_MAX)).await;
+        // the file goes on, slowly; the texts between its pieces too
     }
     let put = ctx.pipes.put(
         token,
@@ -761,7 +768,7 @@ async fn pipe_poll(
     let wait = param(query, "wait")
         .and_then(digits)
         .unwrap_or(0)
-        .clamp(0, s.pipe_wait_max as i64) as u64;
+        .clamp(0, s.pipe_wait_max.max(s.pipe_wait_talk) as i64) as u64;
     let Some((mut poll, news)) = ctx.pipes.poll(token, side, after, now, s.pipes_max) else {
         return Err(Reply::busy());
     };

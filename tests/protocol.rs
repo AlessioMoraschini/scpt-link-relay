@@ -114,7 +114,7 @@ async fn info_tells_what_the_apps_read() {
             &v["seen"],
             &v["limits"]["pipe_chunk_max"]
         ),
-        (200, &json!(1), &json!("203.0.113.7"), &json!(24576))
+        (200, &json!(1), &json!("203.0.113.7"), &json!(131072))
     );
     assert!(v["fast"].is_null());
     assert_eq!(error(&s.get("/v1/nothing").await), (404, "not_found"));
@@ -370,8 +370,11 @@ async fn a_chat_passes_and_nothing_of_it_stays() {
     );
     assert_eq!(
         error(
-            &s.post(&at(0, ""), json!({ "seq": 1, "data": "QUJD".repeat(7000) }))
-                .await
+            &s.post(
+                &at(0, ""),
+                json!({ "seq": 1, "data": "QUJD".repeat(33000) })
+            )
+            .await
         ),
         (413, "too_large")
     );
@@ -642,6 +645,56 @@ async fn codes_open_the_door_when_it_is_closed() {
     .await;
     assert_eq!(r.status, 200);
     assert!(!holds(&s.disk(), b"sesame"));
+}
+
+/// An app that sends a big file leaves thousands of pieces in a minute: the limits on the calls must not stop it
+#[tokio::test]
+async fn a_big_file_is_not_stopped_by_the_limits_on_the_calls() {
+    let s = Server::new();
+    let path = format!("/v1/pipe/{}/", "ab".repeat(32));
+    let data = "QUJD".repeat(5400);
+    for n in 1..=2000 {
+        let (status, v) = s
+            .post(&format!("{path}0"), json!({ "seq": n, "data": data }))
+            .await;
+        assert_eq!(status, 200, "piece {n}: {v}");
+        if n % 50 == 0 {
+            s.get(&format!("{path}1?after={n}")).await;
+        }
+    }
+}
+
+#[tokio::test]
+async fn big_pieces_pass_but_an_answer_stays_small_enough_for_the_apps() {
+    let s = Server::new();
+    let path = format!("/v1/pipe/{}/", "ac".repeat(32));
+    let data = "QUJD".repeat(131_072 / 4);
+    for n in 1..=20 {
+        assert_eq!(
+            s.post(&format!("{path}0"), json!({ "seq": n, "data": data }))
+                .await
+                .0,
+            200
+        );
+    }
+    assert_eq!(
+        error(
+            &s.post(
+                &format!("{path}0"),
+                json!({ "seq": 21, "data": format!("{data}QUJD") })
+            )
+            .await
+        ),
+        (413, "too_large")
+    );
+    let mut read = 0;
+    while read < 20 {
+        let v = s.get(&format!("{path}1?after={read}")).await.1;
+        let got = v["chunks"].as_array().unwrap();
+        assert!(!got.is_empty() && got.len() <= 12);
+        assert_eq!(got[0]["seq"], read + 1);
+        read += got.len();
+    }
 }
 
 #[tokio::test]

@@ -39,6 +39,7 @@ password delete at once. A restart forgets them.
 ## Additions to the protocol
 
 - `GET /v1/usage[?chat=token]`: traffic of today for this address, and for a chat: `{"address":{"used","limit"},"chat":{...}}`, in bytes.
+- `limits.pipe_wait_talk` in `/v1/info`: seconds that a poll may wait while two people are writing. Apps that do not know it are not affected.
 - `409 pipe_gone`: a piece is missing before this one, the chat has to begin again.
 - Above the daily or monthly traffic big pieces (files) wait two seconds each. Texts are never slowed.
 
