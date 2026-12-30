@@ -33,6 +33,7 @@ elif command -v iptables >/dev/null && iptables -S INPUT | grep -qE -- '-j (REJE
   if command -v netfilter-persistent >/dev/null; then netfilter-persistent save; else echo "NOTE: save the firewall rules, or a restart of the machine loses them"; fi
 fi
 
+install -d /etc/modules-load.d /etc/sysctl.d
 echo nf_conntrack > /etc/modules-load.d/scpt-link-relay.conf
 modprobe nf_conntrack || true
 install -m 0644 "$here/99-scpt-link-relay.conf" /etc/sysctl.d/
