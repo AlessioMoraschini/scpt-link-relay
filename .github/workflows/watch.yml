@@ -1,0 +1,18 @@
+# Looks from outside whether the public relay answers. When it does not, the run fails and GitHub writes an email to the owner.
+# GitHub may start it some minutes late, and switches it off after 60 days without commits (it warns before).
+name: watch
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: watch
+jobs:
+  public-relay:
+    if: github.repository_owner == 'AlessioMoraschini'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash deploy/watch.sh https://chat.am-design-development.com
