@@ -26,7 +26,7 @@ pub struct Dash {
 type Out = Response<Full<Bytes>>;
 
 /// What the page may change, besides the people and the addresses
-const EDITABLE: [&str; 16] = [
+const EDITABLE: [&str; 17] = [
     "server_name",
     "max_connections",
     "max_connections_ip",
@@ -42,6 +42,7 @@ const EDITABLE: [&str; 16] = [
     "mailbox_days",
     "pipes_ram_mb",
     "pipe_wait_max",
+    "pipe_wait_talk",
     "code_required",
 ];
 
@@ -321,4 +322,25 @@ fn plain(status: StatusCode, kind: &'static str, text: String) -> Out {
     out.headers_mut()
         .insert(CONTENT_TYPE, HeaderValue::from_static(kind));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{EDITABLE, PAGE};
+
+    /// The page saves all its fields in one call: one that cannot be changed refuses them all
+    #[test]
+    fn every_field_of_the_page_can_be_saved() {
+        let list = PAGE.split("const LIMITS=[").nth(1).unwrap_or("");
+        let list = list.split("]];").next().unwrap_or("");
+        let fields: Vec<&str> = list
+            .split("['")
+            .skip(1)
+            .filter_map(|f| f.split('\'').next())
+            .collect();
+        assert!(fields.len() > 10, "{fields:?}");
+        for f in fields {
+            assert!(EDITABLE.contains(&f), "{f}");
+        }
+    }
 }

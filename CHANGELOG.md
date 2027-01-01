@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4
+- Dashboard: "Save" of the limits did nothing and said "pipe_wait_talk cannot be changed here".
+- install.sh: works also on a minimal system, where two folders were missing.
+- docs/PRIVACY.md: also tells about the invites and the day of the last visit kept on disk.
+
 ## 0.1.3
 (0.1.2 was never published)
 - Files to somebody who receives slower than the other sends (a phone): the sender waits for room instead of being told "busy" and staying away for seconds. Measured with the Android app: 20 MB in 4 seconds instead of 12-16. Works with the apps already installed.

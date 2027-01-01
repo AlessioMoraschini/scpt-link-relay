@@ -4,8 +4,10 @@ A description of the program, for who runs a server and for who uses it. It is n
 
 | | Where | For how long |
 |---|---|---|
-| Content of messages and files | never readable; encrypted pieces in memory, letters on the disk | until delivered, letters at most 30 days |
-| Public key, user name and display name | disk, sealed with a key in a file of the server | until the person removes them, or 90 days after the last visit |
+| Content of messages and files | never readable; encrypted pieces in memory, letters on the disk | until delivered, letters for the days set on the server and one more at most (30 by default) |
+| Invites sent by user name: sealed, with who sent and for whom under keyed hashes | disk | until answered, or the time the sender chose (a day at most) |
+| Public key, user name and display name | disk, sealed with a key in a file of the server | until the person removes them, or about 90 days after the last visit |
+| Day (without the time) of the last visit | disk | as long as the line above |
 | When the app was last here, whom it allows to see it | memory | 7 days after the last visit, or until a restart |
 | Address that an app publishes for its contacts, sealed by the app for each of them | memory | 10 minutes after the last visit |
 | Address of a connection | memory, to answer and to apply the limits (for the limits as a hash with a random salt of the day) | at most a day |
